@@ -1,0 +1,153 @@
+<!DOCTYPE html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>VOID</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#05050d;color:#fff;font:13px sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.b{position:fixed;background:#fff3;border:1px solid #fff7;border-radius:50%;width:58px;height:58px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.b.m{width:42px;height:42px;font-size:18px}
+#hud{position:fixed;top:6px;left:8px;text-shadow:0 0 3px #000;line-height:1.4}
+#hot{position:fixed;top:6px;right:8px;display:flex;gap:3px;flex-wrap:wrap;max-width:62%;justify-content:flex-end}
+.s{padding:4px 6px;background:#0008;border-radius:6px;border:2px solid transparent;font-size:11px}.s.on{border-color:#fff}
+#x{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:2px solid #fffa;border-radius:50%}
+#tt{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#000a;padding:6px 12px;border-radius:8px;display:none;text-align:center}
+#pn{position:fixed;inset:20px 60px;background:#000d;border:1px solid #fff5;border-radius:12px;padding:10px;overflow:auto;display:none;touch-action:pan-y}
+.r{display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #fff2;gap:8px}
+button,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #fff6;background:#334;color:#fff;-webkit-user-select:text;user-select:text}
+button:disabled{opacity:.35}.ok{color:#7f7}.no{color:#f87}
+</style></head><body>
+<div id=x></div><div id=hud></div><div id=hot></div><div id=tt></div><div id=pn></div>
+<div class=b data-a=c style="right:20px;bottom:170px">✨</div>
+<div class=b data-a=j style="right:20px;bottom:100px">⤒</div>
+<div class=b data-a=p style="right:90px;bottom:30px">▣</div>
+<div class=b data-a=b style="right:20px;bottom:30px">⛏</div>
+<div class="b m" data-m=1 style="left:8px;top:64px">⚗</div>
+<div class="b m" data-m=2 style="left:58px;top:64px">🌐</div>
+<script src="three.min.js"></script><script src="peerjs.min.js"></script>
+<script>
+const T=THREE,$=i=>document.getElementById(i),f=Math.floor,kk=(x,y,z)=>x+','+y+','+z;
+// Материалы и их свойства: fire=жжёт, liquid=жидкость, loose=падает, bounce=батут, light=светится, dmg/kb=как оружие
+const M={aether:['Эфир',0x9fd8ff,{}],stone:['Камень',0x808890,{dmg:8}],ember:['Уголь',0xff5a1a,{fire:1,light:1,dmg:9}],
+water:['Вода',0x2f7bff,{liquid:1,op:.6}],soil:['Почва',0x6b4a2b,{loose:1}],seed:['Росток',0x58c24a,{}],wood:['Древо',0x9a6a3a,{dmg:6}],
+crystal:['Кристалл',0xc77dff,{bounce:1,dmg:6,kb:14}],metal:['Металл',0xd8dde6,{dmg:15}],glow:['Свет',0xfff07a,{light:1}]};
+const K=Object.keys(M);
+// Рецепты: [результат, кол-во, нужно, условие]
+const R=[['stone',1,{aether:4},0],['water',1,{aether:3},'high'],['ember',1,{stone:2,aether:2},'low'],
+['soil',2,{stone:2,water:1},'nearWater'],['seed',1,{soil:2,water:1},'day'],['wood',2,{seed:1,water:1},'nearEmber'],
+['crystal',1,{stone:3,ember:1},'nearEmber'],['metal',1,{stone:2,ember:2},'nearEmber'],['glow',2,{crystal:1,ember:1},'night']];
+const day=()=>Math.sin(clk/30)>0;
+function near(t){const x=f(P[0]),y=f(P[1]),z=f(P[2]);for(let a=-4;a<=4;a++)for(let b=-3;b<=4;b++)for(let c=-4;c<=4;c++)if(W.get(kk(x+a,y+b,z+c))==t)return 1;return 0}
+const C={high:['Высота ≥ 8',()=>P[1]>=8],low:['Глубоко (y ≤ 2)',()=>P[1]<=2],nearWater:['Рядом вода',()=>near('water')],nearEmber:['Рядом уголь',()=>near('ember')],day:['День',day],night:['Ночь',()=>!day()]};
+
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.1,120),rd=new T.WebGLRenderer();
+rd.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(rd.domElement);
+function rs(){rd.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();
+const hl=new T.HemisphereLight(0xffffff,0x445,.85),dl=new T.DirectionalLight(0xffffff,.7);dl.position.set(.5,1,.3);scene.add(hl,dl);
+const geo=new T.BoxGeometry(1,1,1),IM={},CAP=6000;
+K.forEach(id=>{const m=M[id],mat=new T.MeshLambertMaterial({color:m[1],transparent:!!m[2].op,opacity:m[2].op||1,emissive:m[2].light?m[1]:0,emissiveIntensity:.55});
+const im=new T.InstancedMesh(geo,mat,CAP);im.frustumCulled=false;im.count=0;scene.add(im);IM[id]=im});
+const W=new Map();let dirty=1;const out=[];
+function S(x,y,z,id,net=1){const k=kk(x,y,z);id?W.set(k,id):W.delete(k);dirty=1;if(net)out.push([x,y,z,id||0])}
+function rebuild(){const c={},mx=new T.Matrix4();K.forEach(i=>c[i]=0);
+for(const[k,id]of W){if(c[id]>=CAP)continue;const[x,y,z]=k.split(',').map(Number);mx.setPosition(x+.5,y+.5,z+.5);IM[id].setMatrixAt(c[id]++,mx)}
+K.forEach(i=>{IM[i].count=c[i];IM[i].instanceMatrix.needsUpdate=true})}
+S(0,0,0,'aether',0); // мир из ничего: один-единственный блок эфира
+
+// Игрок
+const P=[.5,2,.5],V=[0,0,0];let yaw=0,pitch=0,hp=100,hpM=100,E=30,ground=0,sel='aether',clk=0;
+const inv={};K.forEach(i=>inv[i]=0);inv.aether=5;
+const hold={};
+function hit(px,py,pz){for(let x=f(px-.3);x<=f(px+.3);x++)for(let y=f(py);y<=f(py+1.7);y++)for(let z=f(pz-.3);z<=f(pz+.3);z++){const t=W.get(kk(x,y,z));if(t&&!M[t][2].liquid)return t}return 0}
+function toast(s){const t=$('tt');t.textContent=s;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2500)}
+function hurt(d,kx,kz){hp-=d;V[0]+=kx;V[2]+=kz;V[1]=5}
+function ray(){const o=[P[0],P[1]+1.55,P[2]],d=[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];let pv=null,air=null;
+for(let t=0;t<6;t+=.05){const x=o[0]+d[0]*t,y=o[1]+d[1]*t,z=o[2]+d[2]*t;
+for(const id in others){const q=others[id];if(Math.abs(q.x-x)<.45&&Math.abs(q.z-z)<.45&&y>q.y&&y<q.y+1.8)return{pl:id,d}}
+const c=[f(x),f(y),f(z)];if(t>=3.5&&!air)air=c;if(W.has(kk(...c)))return{h:c,p:pv,d};pv=c}
+return{air,d}}
+function act(a){
+if(a=='c'){if(E>=1){E--;inv.aether++}}
+else if(a=='j'){}
+else if(a=='b'){const r=ray();
+ if(r.pl){const pr=M[sel][2],d=inv[sel]>0||sel=='aether'?(pr.dmg||4):4,kb=pr.kb||7;bc({t:'h',to:r.pl,d,kx:r.d[0]*kb,kz:r.d[2]*kb})}
+ else if(r.h){const id=W.get(kk(...r.h));S(...r.h,0);inv[id]++}}
+else if(a=='p'){const r=ray();const c=r.h?r.p:r.air;if(!c||inv[sel]<1)return;
+ const old=W.get(kk(...c));if(old&&!M[old][2].liquid)return;
+ S(...c,sel);if(hit(P[0],P[1],P[2])){S(...c,old||0);return}inv[sel]--;ritual(...c)}}
+function ritual(x,y,z){for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const cx=x+a,cz=z+b,c=W.get(kk(cx,y,cz));if(!c||!['metal','ember','glow'].includes(c))continue;
+if(![[2,0],[-2,0],[0,2],[0,-2]].every(([i,j])=>W.get(kk(cx+i,y,cz+j))=='crystal'))continue;
+if(c=='metal'){S(cx,y,cz,'stone');const put=(a,b,c,t)=>{if(!W.has(kk(a,b,c)))S(a,b,c,t)};
+ for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++)if(i*i+j*j<=36){put(cx+i,y-2,cz+j,'stone');put(cx+i,y-1,cz+j,'soil')}
+ for(let h=0;h<4;h++)put(cx+4,y+h,cz,'wood');
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let h=3;h<=4;h++)put(cx+4+i,y+h,cz+j,'seed');
+ toast('РИТУАЛ ГЕНЕЗИСА: из пустоты рождается земля!')}
+else if(c=='ember'){S(cx,y,cz,0);inv.metal+=3;inv.crystal+=2;toast('ЖЕРТВА ОГНЯ: уголь отдал металл и кристаллы')}
+else{S(cx,y,cz,0);hpM+=20;hp=hpM;toast('БЛАГОСЛОВЕНИЕ СВЕТА: макс. здоровье +20')}return}}
+
+// Мультиплеер (PeerJS / WebRTC, код из 6 цифр)
+let peer,conns=[],isHost=true,myId='solo',others={},meshes={};
+function bc(d,ex){conns.forEach(c=>c!==ex&&c.open&&c.send(d));if(d.t=='h'&&d.to==myId)hurt(d.d,d.kx,d.kz)}
+function onData(d,c){
+if(d.t=='snap'){W.clear();d.w.forEach(([k,v])=>W.set(k,v));dirty=1}
+else if(d.t=='b'){d.a.forEach(([x,y,z,i])=>S(x,y,z,i,0));if(isHost)bc(d,c)}
+else if(d.t=='p'){others[d.id]=Object.assign(others[d.id]||{},d,{ts:performance.now()});if(isHost)bc(d,c)}
+else if(d.t=='h'){if(d.to==myId)hurt(d.d,d.kx,d.kz);else if(isHost)bc(d,c)}}
+function st(s){const e=$('st');if(e)e.textContent=s}
+function host(){const code=String(100000+Math.random()*900000|0);isHost=true;peer&&peer.destroy();conns=[];peer=new Peer('vxl-'+code);
+peer.on('open',id=>{myId=id;st('Твой код: '+code+' — сообщи его друзьям')});
+peer.on('error',e=>e.type=='unavailable-id'?host():st('Ошибка: '+e.type));
+peer.on('connection',c=>{c.on('open',()=>{conns.push(c);c.send({t:'snap',w:[...W]});toast('Игрок подключился')});
+c.on('data',d=>onData(d,c));c.on('close',()=>conns=conns.filter(x=>x!==c))})}
+function join(code){isHost=false;peer&&peer.destroy();peer=new Peer();peer.on('open',id=>{myId=id;const c=peer.connect('vxl-'+code,{reliable:true});
+c.on('open',()=>{conns=[c];st('Подключено!');toast('Ты в мире друга')});c.on('data',d=>onData(d,c));c.on('close',()=>st('Соединение потеряно'))});
+peer.on('error',e=>st('Ошибка: '+e.type))}
+function pmesh(id){if(meshes[id])return meshes[id];let h=0;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;
+const m=new T.Mesh(new T.BoxGeometry(.6,1.7,.6),new T.MeshLambertMaterial({color:new T.Color().setHSL(h%360/360,.7,.55)}));scene.add(m);return meshes[id]=m}
+
+// UI
+let pm=0;const pn=$('pn');
+function drawPn(){if(!pm){pn.style.display='none';return}pn.style.display='block';
+let h='<div class=r><b>'+(pm==1?'⚗ Алхимия (условия важны!)':'🌐 Мультиплеер')+'</b><button onclick="pm=0;drawPn()">✕</button></div>';
+if(pm==1){R.forEach((r,i)=>{const cd=r[3]?C[r[3]]:null,okC=!cd||cd[1](),okI=Object.keys(r[2]).every(k=>inv[k]>=r[2][k]);
+h+=`<div class=r><div>${M[r[0]][0]} ×${r[1]}<br><small>${Object.keys(r[2]).map(k=>`${M[k][0]} ${inv[k]}/${r[2][k]}`).join(', ')}</small>${cd?`<br><small class=${okC?'ok':'no'}>${cd[0]}</small>`:''}</div><button ${okC&&okI?'':'disabled'} onclick="craft(${i})">Создать</button></div>`});
+h+='<p><small>Ритуалы: 4 кристалла крестом (на расстоянии 2 от центра, один уровень) + в центре Металл = Генезис (земля и дерево), Уголь = жертва (награда), Свет = благословение. Эфир добывай кнопкой ✨ (тратит энергию).</small></p>'}
+else h+='<p><button onclick="host()">Создать игру (хост)</button></p><p><input id=cd inputmode=numeric maxlength=6 placeholder="Код 6 цифр"> <button onclick="join($(\'cd\').value)">Войти</button></p><p id=st></p>';
+pn.innerHTML=h}
+function craft(i){const r=R[i];for(const k in r[2])inv[k]-=r[2][k];inv[r[0]]+=r[1];toast('Создано: '+M[r[0]][0]+' ×'+r[1]);drawPn()}
+document.querySelectorAll('[data-m]').forEach(e=>e.addEventListener('touchstart',v=>{v.preventDefault();pm=pm==e.dataset.m?0:+e.dataset.m;drawPn()}));
+document.querySelectorAll('[data-a]').forEach(e=>{const a=e.dataset.a;
+e.addEventListener('touchstart',v=>{v.preventDefault();hold[a]=1;act(a);hold[a+'t']=0});
+['touchend','touchcancel'].forEach(n=>e.addEventListener(n,()=>hold[a]=0))});
+function drawHot(){$('hot').innerHTML=K.map(i=>`<div class="s ${i==sel?'on':''}" data-i=${i} style="color:#${M[i][1].toString(16).padStart(6,0)}">${M[i][0]} ${inv[i]}</div>`).join('');
+document.querySelectorAll('.s').forEach(e=>e.ontouchstart=v=>{v.preventDefault();sel=e.dataset.i;drawHot()})}
+// Управление: левая половина — джойстик, правая — камера
+let mv={x:0,y:0},jid=null,jo,lid=null,lp;const cl=v=>Math.max(-1,Math.min(1,v));
+addEventListener('touchstart',e=>{for(const t of e.changedTouches){if(t.target.closest('.b,.s,#pn'))continue;
+if(t.clientX<innerWidth/2&&jid===null){jid=t.identifier;jo=[t.clientX,t.clientY]}else if(lid===null){lid=t.identifier;lp=[t.clientX,t.clientY]}}});
+addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier===jid){mv.x=cl((t.clientX-jo[0])/50);mv.y=cl((t.clientY-jo[1])/50)}
+else if(t.identifier===lid){yaw-=(t.clientX-lp[0])*.006;pitch=Math.max(-1.5,Math.min(1.5,pitch-(t.clientY-lp[1])*.006));lp=[t.clientX,t.clientY]}}});
+const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;mv.x=mv.y=0}if(t.identifier===lid)lid=null}};
+addEventListener('touchend',te);addEventListener('touchcancel',te);
+
+const c1=new T.Color(0x05050d),c2=new T.Color(0x6fa8ff),bg=new T.Color();scene.background=bg;scene.fog=new T.Fog(0x05050d,30,110);
+let last=performance.now(),tn=0,tl=0,tui=0;
+function loop(){requestAnimationFrame(loop);const n=performance.now(),dt=Math.min(.05,(n-last)/1e3);last=n;clk+=dt;
+const k=(Math.sin(clk/30)+1)/2;bg.lerpColors(c1,c2,k);scene.fog.color.copy(bg);hl.intensity=.35+k*.7;dl.intensity=.2+k*.7;
+const wet=M[W.get(kk(f(P[0]),f(P[1]+.5),f(P[2])))||'aether'][2].liquid,sp=wet?2.5:5,s=Math.sin(yaw),c=Math.cos(yaw);
+V[0]+=((c*mv.x+s*mv.y)*sp-V[0])*Math.min(1,dt*10);V[2]+=((-s*mv.x+c*mv.y)*sp-V[2])*Math.min(1,dt*10);
+V[1]-=(wet?8:24)*dt;if(wet&&V[1]<-3)V[1]=-3;if(hold.j){if(ground)V[1]=8.5;else if(wet)V[1]=3}
+ground=0;for(const a of[0,1,2]){const o=P[a];P[a]+=V[a]*dt;const t=hit(...P);if(t){P[a]=o;if(a==1&&V[1]<0){ground=1;V[1]=M[t][2].bounce?12:0}else V[a]=0}}
+const under=W.get(kk(f(P[0]),f(P[1]-.1),f(P[2])));if(under&&M[under][2].fire)hp-=6*dt;
+E=Math.min(30,E+3*dt);if(hp<hpM)hp+=dt;
+if(hold.c&&(hold.ct=(hold.ct||0)+dt)>.25){hold.ct=0;act('c')}if(hold.b&&(hold.bt=(hold.bt||0)+dt)>.3){hold.bt=0;act('b')}
+if(hp<=0||P[1]<-40){P[0]=.5;P[1]=2;P[2]=.5;V[0]=V[1]=V[2]=0;hp=hpM;toast('Ты погиб и возродился')}
+if(isHost&&(tl+=dt)>.3){tl=0;for(const[kx,id]of[...W]){if(M[id][2].loose){const[x,y,z]=kx.split(',').map(Number);if(!W.has(kk(x,y-1,z))&&y>-40){S(x,y,z,0);S(x,y-1,z,id)}}}}
+if(out.length&&conns.length){bc({t:'b',a:out.splice(0)})}else if(!conns.length)out.length=0;
+if((tn+=dt)>.1){tn=0;if(conns.length)bc({t:'p',id:myId,x:P[0],y:P[1],z:P[2]})}
+for(const id in others){const o=others[id];if(n-o.ts>4000){scene.remove(meshes[id]);delete meshes[id];delete others[id];continue}pmesh(id).position.set(o.x,o.y+.85,o.z)}
+if(dirty){dirty=0;rebuild()}
+cam.position.set(P[0],P[1]+1.55,P[2]);cam.rotation.set(pitch,yaw,0,'YXZ');rd.render(scene,cam);
+if((tui+=dt)>.4){tui=0;drawHot();$('hud').innerHTML=`❤ ${hp|0}/${hpM} ⚡ ${E|0}/30 ${day()?'☀':'🌙'}<br>Блоков: ${W.size} · Игроков: ${conns.length+1}`;if(pm==1)drawPn()}}
+drawHot();toast('Мир пуст. Жми ✨ — собирай Эфир, строй ▣, открой ⚗');loop();
+</script></body></html>
